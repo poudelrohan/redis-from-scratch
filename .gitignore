@@ -1,0 +1,8 @@
+# build output
+/redis-server
+*.exe
+*.test
+*.out
+
+# os
+.DS_Store
