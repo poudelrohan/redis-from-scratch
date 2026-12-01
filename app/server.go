@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"net"
 )
@@ -40,13 +41,21 @@ func (s *Server) ListenAndServe() error {
 func (s *Server) handleConn(conn net.Conn) {
 	defer conn.Close()
 
-	buf := make([]byte, 1024)
+	reader := NewRESPReader(conn)
 	// Loop so one client can send many commands over the same connection.
 	for {
-		if _, err := conn.Read(buf); err != nil {
-			return // io.EOF means the client hung up
+		args, err := reader.ReadCommand()
+		if err != nil {
+			// Bad RESP: say why, then hang up. Anything else (usually
+			// io.EOF, the client hanging up) just ends the loop.
+			if perr, ok := errors.AsType[ProtocolError](err); ok {
+				conn.Write(errorReply("ERR " + perr.Error()))
+			}
+			return
 		}
-		// Stage 1: every request gets PONG. The RESP parser comes next.
-		conn.Write([]byte("+PONG\r\n"))
+		if len(args) == 0 {
+			continue
+		}
+		conn.Write(s.execute(args))
 	}
 }
