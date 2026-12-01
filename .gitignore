@@ -6,3 +6,7 @@
 
 # os
 .DS_Store
+
+# markdown: only README.md is tracked. CLAUDE.md, AGENTS.md, NOTES.md, plans stay local.
+*.md
+!README.md
