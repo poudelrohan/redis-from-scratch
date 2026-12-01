@@ -5,7 +5,10 @@ package main
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type handler func(s *Server, args []string) []byte
@@ -20,6 +23,8 @@ var commands = map[string]handler{
 	"GET":     cmdGet,
 	"DEL":     cmdDel,
 	"EXISTS":  cmdExists,
+	"TTL":     cmdTTL,
+	"PTTL":    cmdPTTL,
 }
 
 // execute runs one parsed command, e.g. ["SET", "foo", "bar"].
@@ -63,23 +68,43 @@ func cmdCommand(s *Server, args []string) []byte {
 	return []byte("*0\r\n")
 }
 
-// SET key value [NX]
+// SET key value [NX] [EX seconds | PX milliseconds]
 // NX = only set if the key does not exist yet (used for simple locks).
+// EX / PX = expire the key after that many seconds / milliseconds.
 func cmdSet(s *Server, args []string) []byte {
 	if len(args) < 2 {
 		return wrongArgs("set")
 	}
 	key, value := args[0], args[1]
 	nx := false
-	for _, opt := range args[2:] {
-		switch strings.ToUpper(opt) {
+	var ttl time.Duration
+	for i := 2; i < len(args); i++ {
+		switch opt := strings.ToUpper(args[i]); opt {
 		case "NX":
 			nx = true
+		case "EX", "PX":
+			if ttl != 0 || i+1 >= len(args) {
+				return errorReply("ERR syntax error")
+			}
+			n, err := strconv.ParseInt(args[i+1], 10, 64)
+			if err != nil {
+				return errorReply("ERR value is not an integer or out of range")
+			}
+			unit := time.Second
+			if opt == "PX" {
+				unit = time.Millisecond
+			}
+			// Reject <= 0, and anything so big that n*unit would overflow.
+			if n <= 0 || n > int64(math.MaxInt64/unit) {
+				return errorReply("ERR invalid expire time in 'set' command")
+			}
+			ttl = time.Duration(n) * unit
+			i++ // skip the number we just read
 		default:
 			return errorReply("ERR syntax error")
 		}
 	}
-	if !s.store.Set(key, value, nx) {
+	if !s.store.Set(key, value, ttl, nx) {
 		return nullBulk // NX and the key already existed
 	}
 	return simpleString("OK")
@@ -111,4 +136,25 @@ func cmdExists(s *Server, args []string) []byte {
 		return wrongArgs("exists")
 	}
 	return integer(s.store.Exists(args...))
+}
+
+// TTL key -> seconds left. -1 = no expiry, -2 = no such key.
+func cmdTTL(s *Server, args []string) []byte {
+	return ttlReply(s, args, "ttl", time.Second)
+}
+
+// PTTL key -> milliseconds left. -1 = no expiry, -2 = no such key.
+func cmdPTTL(s *Server, args []string) []byte {
+	return ttlReply(s, args, "pttl", time.Millisecond)
+}
+
+func ttlReply(s *Server, args []string, name string, unit time.Duration) []byte {
+	if len(args) != 1 {
+		return wrongArgs(name)
+	}
+	left, code := s.store.TTL(args[0])
+	if code != 0 {
+		return integer(code)
+	}
+	return integer(int((left + unit/2) / unit)) // round to nearest, like Redis
 }

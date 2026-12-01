@@ -6,15 +6,17 @@ import (
 	"errors"
 	"log"
 	"net"
+	"time"
 )
 
 type Server struct {
 	addr  string
-	store *Store // one store shared by every client goroutine
+	store *Store        // one store shared by every client goroutine
+	done  chan struct{} // closed on shutdown to stop background goroutines
 }
 
 func NewServer(addr string) *Server {
-	return &Server{addr: addr, store: NewStore()}
+	return &Server{addr: addr, store: NewStore(), done: make(chan struct{})}
 }
 
 // ListenAndServe opens the port and accepts clients forever.
@@ -24,6 +26,9 @@ func (s *Server) ListenAndServe() error {
 		return err
 	}
 	log.Printf("listening on %s", s.addr)
+
+	// Active expiry: sweep out expired keys 10 times a second.
+	s.store.StartSweeper(100*time.Millisecond, s.done)
 
 	for {
 		conn, err := ln.Accept() // blocks until a client connects
