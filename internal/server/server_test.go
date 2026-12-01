@@ -93,7 +93,7 @@ func readReply(br *bufio.Reader) (string, error) {
 	case '*':
 		n, _ := strconv.Atoi(line[1 : len(line)-2])
 		out := line
-		for i := 0; i < n; i++ {
+		for range n {
 			item, err := readReply(br)
 			if err != nil {
 				return out, err
@@ -151,11 +151,11 @@ func TestExpiryOverTCP(t *testing.T) {
 func TestManyClientsAtOnce(t *testing.T) {
 	addr := startServer(t)
 	var wg sync.WaitGroup
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		c := dial(t, addr)
 		wg.Go(func() {
 			k, v := "key"+strconv.Itoa(i), "val"+strconv.Itoa(i)
-			for j := 0; j < 20; j++ {
+			for range 20 {
 				c.do("SET", k, v)
 				if got := c.do("GET", k); got != string(resp.BulkString(v)) {
 					t.Errorf("client %d: got %q", i, got)

@@ -123,9 +123,9 @@ func TestDeleteExpired(t *testing.T) {
 func TestConcurrentAccess(t *testing.T) {
 	s := New()
 	var wg sync.WaitGroup
-	for g := 0; g < 100; g++ {
+	for g := range 100 {
 		wg.Go(func() {
-			for i := 0; i < 500; i++ {
+			for i := range 500 {
 				k := "k" + strconv.Itoa(i%20)
 				s.Set(k, strconv.Itoa(g), time.Duration(i%3)*time.Millisecond, false)
 				s.Get(k)
@@ -146,7 +146,7 @@ func TestSetNXHasExactlyOneWinner(t *testing.T) {
 	s := New()
 	var winners atomic.Int32
 	var wg sync.WaitGroup
-	for g := 0; g < 100; g++ {
+	for g := range 100 {
 		wg.Go(func() {
 			if s.Set("lock", strconv.Itoa(g), 0, true) {
 				winners.Add(1)

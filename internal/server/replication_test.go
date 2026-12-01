@@ -102,10 +102,10 @@ func TestReplicationKeepsWriteOrder(t *testing.T) {
 	})
 
 	var wg sync.WaitGroup
-	for g := 0; g < 10; g++ {
+	for g := range 10 {
 		c := dial(t, masterAddr)
 		wg.Go(func() {
-			for i := 0; i < 100; i++ {
+			for i := range 100 {
 				c.do("SET", "k", strconv.Itoa(g*1000+i))
 			}
 		})
@@ -129,7 +129,7 @@ func TestNoWriteLostDuringFullResync(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			writer.do("SET", "k"+strconv.Itoa(i), "v")
 		}
 	}()
@@ -149,7 +149,7 @@ func TestNoWriteLostDuringFullResync(t *testing.T) {
 
 // infoField pulls "value" out of a "name:value" line in an INFO reply.
 func infoField(info, name string) string {
-	for _, line := range strings.Split(info, "\r\n") {
+	for line := range strings.SplitSeq(info, "\r\n") {
 		if v, ok := strings.CutPrefix(line, name+":"); ok {
 			return v
 		}

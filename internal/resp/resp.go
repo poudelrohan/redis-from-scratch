@@ -74,7 +74,7 @@ func (r *Reader) ReadCommand() ([]string, error) {
 		return nil, ProtocolError("invalid multibulk length")
 	}
 	args := make([]string, 0, n)
-	for i := 0; i < n; i++ {
+	for range n {
 		s, err := r.readBulkString()
 		if err != nil {
 			return nil, err
