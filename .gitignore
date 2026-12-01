@@ -7,6 +7,6 @@
 # os
 .DS_Store
 
-# markdown: only README.md is tracked. CLAUDE.md, AGENTS.md, NOTES.md, plans stay local.
+# markdown: only README.md is tracked; local notes and planning docs stay out of git.
 *.md
 !README.md
