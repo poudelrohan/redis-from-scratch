@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"strconv"
@@ -11,7 +11,7 @@ import (
 // newTestStore returns a store whose clock only moves when the test moves it,
 // so expiry tests run instantly and never flake.
 func newTestStore() (*Store, *time.Time) {
-	s := NewStore()
+	s := New()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	return s, &now
@@ -121,7 +121,7 @@ func TestDeleteExpired(t *testing.T) {
 // Hammer the store from 100 goroutines at once. Run with `go test -race`:
 // delete the lock calls from store.go and the race detector fails this test.
 func TestConcurrentAccess(t *testing.T) {
-	s := NewStore()
+	s := New()
 	var wg sync.WaitGroup
 	for g := 0; g < 100; g++ {
 		wg.Go(func() {
@@ -143,7 +143,7 @@ func TestConcurrentAccess(t *testing.T) {
 // 100 clients race to grab the same lock with SET NX. Exactly one may win.
 // This is the check-then-act race that doing the check inside the lock prevents.
 func TestSetNXHasExactlyOneWinner(t *testing.T) {
-	s := NewStore()
+	s := New()
 	var winners atomic.Int32
 	var wg sync.WaitGroup
 	for g := 0; g < 100; g++ {

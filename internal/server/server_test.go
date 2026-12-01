@@ -1,4 +1,4 @@
-package main
+package server
 
 // End-to-end tests: start a real server on a random port and talk to it
 // over TCP, exactly like redis-cli would.
@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/poudelrohan/redis-from-scratch/internal/resp"
 )
 
 // startServer runs a server on a free port and returns its address.
@@ -21,7 +23,7 @@ func startServer(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := NewServer(ln.Addr().String())
+	srv := New(ln.Addr().String())
 	go srv.Serve(ln)
 	t.Cleanup(func() {
 		ln.Close()
@@ -51,7 +53,7 @@ func dial(t *testing.T, addr string) *testClient {
 // do sends one command and returns the raw reply, e.g. "+PONG\r\n".
 // It uses t.Errorf (not Fatal) so it is safe to call from other goroutines.
 func (c *testClient) do(args ...string) string {
-	if _, err := c.conn.Write(bulkArray(args)); err != nil {
+	if _, err := c.conn.Write(resp.BulkArray(args)); err != nil {
 		c.t.Errorf("write %q: %v", args, err)
 		return ""
 	}
@@ -146,7 +148,7 @@ func TestManyClientsAtOnce(t *testing.T) {
 			k, v := "key"+strconv.Itoa(i), "val"+strconv.Itoa(i)
 			for j := 0; j < 20; j++ {
 				c.do("SET", k, v)
-				if got := c.do("GET", k); got != string(bulkString(v)) {
+				if got := c.do("GET", k); got != string(resp.BulkString(v)) {
 					t.Errorf("client %d: got %q", i, got)
 					return
 				}

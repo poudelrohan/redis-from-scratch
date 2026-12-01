@@ -16,7 +16,7 @@ A Redis-compatible server I am building in Go to learn TCP networking, the RESP 
 ## Run
 
 ```
-go run ./app
+go run ./cmd/redis-server
 ```
 
 Then connect with `redis-cli` on port 6379.

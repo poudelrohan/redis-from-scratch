@@ -1,22 +1,27 @@
+// Package server ties the protocol and the store to the network.
+//
 // server.go owns the network side: it listens on a TCP port, accepts
 // clients, and gives every client its own goroutine.
-package main
+package server
 
 import (
 	"errors"
 	"log"
 	"net"
 	"time"
+
+	"github.com/poudelrohan/redis-from-scratch/internal/resp"
+	"github.com/poudelrohan/redis-from-scratch/internal/store"
 )
 
 type Server struct {
 	addr  string
-	store *Store        // one store shared by every client goroutine
+	store *store.Store  // one store shared by every client goroutine
 	done  chan struct{} // closed on shutdown to stop background goroutines
 }
 
-func NewServer(addr string) *Server {
-	return &Server{addr: addr, store: NewStore(), done: make(chan struct{})}
+func New(addr string) *Server {
+	return &Server{addr: addr, store: store.New(), done: make(chan struct{})}
 }
 
 // ListenAndServe opens the port and accepts clients until the listener closes.
@@ -61,15 +66,15 @@ func (s *Server) Close() {
 func (s *Server) handleConn(conn net.Conn) {
 	defer conn.Close()
 
-	reader := NewRESPReader(conn)
+	reader := resp.NewReader(conn)
 	// Loop so one client can send many commands over the same connection.
 	for {
 		args, err := reader.ReadCommand()
 		if err != nil {
 			// Bad RESP: say why, then hang up. Anything else (usually
 			// io.EOF, the client hanging up) just ends the loop.
-			if perr, ok := errors.AsType[ProtocolError](err); ok {
-				conn.Write(errorReply("ERR " + perr.Error()))
+			if perr, ok := errors.AsType[resp.ProtocolError](err); ok {
+				conn.Write(resp.Error("ERR " + perr.Error()))
 			}
 			return
 		}

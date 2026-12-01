@@ -1,11 +1,11 @@
-// resp.go reads and writes RESP (REdis Serialization Protocol), the text
+// Package resp reads and writes RESP (REdis Serialization Protocol), the text
 // format that redis-cli and every Redis client library speak over TCP.
 //
 // Every value starts with a one-byte type marker, and every line ends in \r\n:
 //
 //	+OK\r\n               simple string
 //	-ERR oops\r\n         error
-//	:42\r\n               integer
+//	:42\r\n               Integer
 //	$3\r\nfoo\r\n         bulk string: a length, then exactly that many bytes
 //	$-1\r\n               null bulk string (GET on a missing key)
 //	*2\r\n...             array: a count, then that many values
@@ -17,7 +17,7 @@
 //
 // Bulk strings carry their length up front, so values may contain any bytes,
 // including \r\n, and the reader never has to scan the data for a terminator.
-package main
+package resp
 
 import (
 	"bufio"
@@ -37,23 +37,23 @@ type ProtocolError string
 
 func (e ProtocolError) Error() string { return "Protocol error: " + string(e) }
 
-// RESPReader turns a byte stream into commands.
+// Reader turns a byte stream into commands.
 //
 // Why bufio? TCP is a stream of bytes, not of messages. One conn.Read may
 // return half a command, or three commands at once. bufio.Reader keeps the
 // leftovers between calls, so we can ask for "one line" or "exactly N bytes"
 // and get exactly that.
-type RESPReader struct {
+type Reader struct {
 	br *bufio.Reader
 }
 
-func NewRESPReader(r io.Reader) *RESPReader {
-	return &RESPReader{br: bufio.NewReader(r)}
+func NewReader(r io.Reader) *Reader {
+	return &Reader{br: bufio.NewReader(r)}
 }
 
 // ReadCommand reads one whole command, e.g. ["SET", "foo", "bar"].
 // It returns io.EOF when the client disconnects cleanly.
-func (r *RESPReader) ReadCommand() ([]string, error) {
+func (r *Reader) ReadCommand() ([]string, error) {
 	line, err := r.readLine()
 	if err != nil {
 		return nil, err
@@ -84,7 +84,7 @@ func (r *RESPReader) ReadCommand() ([]string, error) {
 }
 
 // readBulkString reads "$<len>\r\n<len bytes>\r\n" and returns the bytes.
-func (r *RESPReader) readBulkString() (string, error) {
+func (r *Reader) readBulkString() (string, error) {
 	line, err := r.readLine()
 	if err != nil {
 		return "", err
@@ -110,7 +110,7 @@ func (r *RESPReader) readBulkString() (string, error) {
 }
 
 // readLine reads up to and including "\r\n" and returns the line without it.
-func (r *RESPReader) readLine() (string, error) {
+func (r *Reader) readLine() (string, error) {
 	line, err := r.br.ReadString('\n')
 	if err != nil {
 		return "", err
@@ -123,32 +123,32 @@ func (r *RESPReader) readLine() (string, error) {
 
 // ---- Encoders: build the bytes we send back. ----
 
-func simpleString(s string) []byte {
+func SimpleString(s string) []byte {
 	return []byte("+" + s + "\r\n")
 }
 
-// errorReply's message should start with an error code like "ERR" or
+// Error's message should start with an error code like "ERR" or
 // "WRONGTYPE"; clients show it as "(error) ERR ...".
-func errorReply(msg string) []byte {
+func Error(msg string) []byte {
 	return []byte("-" + msg + "\r\n")
 }
 
-func integer(n int) []byte {
+func Integer(n int) []byte {
 	return []byte(":" + strconv.Itoa(n) + "\r\n")
 }
 
-func bulkString(s string) []byte {
+func BulkString(s string) []byte {
 	return []byte("$" + strconv.Itoa(len(s)) + "\r\n" + s + "\r\n")
 }
 
-// nullBulk is how Redis says "no value", e.g. GET on a missing key.
+// NullBulk is how Redis says "no value", e.g. GET on a missing key.
 // redis-cli prints it as (nil).
-var nullBulk = []byte("$-1\r\n")
+var NullBulk = []byte("$-1\r\n")
 
-// bulkArray encodes a list of strings as a RESP array of bulk strings.
+// BulkArray encodes a list of strings as a RESP array of bulk strings.
 // This is the same shape clients use to send commands, so it's also how a
 // master forwards a command to its replicas.
-func bulkArray(items []string) []byte {
+func BulkArray(items []string) []byte {
 	var b strings.Builder
 	b.WriteString("*" + strconv.Itoa(len(items)) + "\r\n")
 	for _, s := range items {

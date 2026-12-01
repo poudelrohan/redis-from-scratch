@@ -1,7 +1,7 @@
 // commands.go maps command names to the functions that run them.
 // Each handler gets the arguments after the command name and returns the
 // RESP bytes to send back.
-package main
+package server
 
 import (
 	"fmt"
@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/poudelrohan/redis-from-scratch/internal/resp"
 )
 
 type handler func(s *Server, args []string) []byte
@@ -33,22 +35,22 @@ func (s *Server) execute(args []string) []byte {
 	name := strings.ToUpper(args[0])
 	h, ok := commands[name]
 	if !ok {
-		return errorReply(fmt.Sprintf("ERR unknown command '%s'", args[0]))
+		return resp.Error(fmt.Sprintf("ERR unknown command '%s'", args[0]))
 	}
 	return h(s, args[1:])
 }
 
 func wrongArgs(cmd string) []byte {
-	return errorReply(fmt.Sprintf("ERR wrong number of arguments for '%s' command", strings.ToLower(cmd)))
+	return resp.Error(fmt.Sprintf("ERR wrong number of arguments for '%s' command", strings.ToLower(cmd)))
 }
 
 // PING -> PONG.  PING hello -> "hello".
 func cmdPing(s *Server, args []string) []byte {
 	switch len(args) {
 	case 0:
-		return simpleString("PONG")
+		return resp.SimpleString("PONG")
 	case 1:
-		return bulkString(args[0])
+		return resp.BulkString(args[0])
 	default:
 		return wrongArgs("ping")
 	}
@@ -59,7 +61,7 @@ func cmdEcho(s *Server, args []string) []byte {
 	if len(args) != 1 {
 		return wrongArgs("echo")
 	}
-	return bulkString(args[0])
+	return resp.BulkString(args[0])
 }
 
 // COMMAND: interactive redis-cli sends "COMMAND DOCS" on startup to get
@@ -84,11 +86,11 @@ func cmdSet(s *Server, args []string) []byte {
 			nx = true
 		case "EX", "PX":
 			if ttl != 0 || i+1 >= len(args) {
-				return errorReply("ERR syntax error")
+				return resp.Error("ERR syntax error")
 			}
 			n, err := strconv.ParseInt(args[i+1], 10, 64)
 			if err != nil {
-				return errorReply("ERR value is not an integer or out of range")
+				return resp.Error("ERR value is not an resp.Integer or out of range")
 			}
 			unit := time.Second
 			if opt == "PX" {
@@ -96,18 +98,18 @@ func cmdSet(s *Server, args []string) []byte {
 			}
 			// Reject <= 0, and anything so big that n*unit would overflow.
 			if n <= 0 || n > int64(math.MaxInt64/unit) {
-				return errorReply("ERR invalid expire time in 'set' command")
+				return resp.Error("ERR invalid expire time in 'set' command")
 			}
 			ttl = time.Duration(n) * unit
 			i++ // skip the number we just read
 		default:
-			return errorReply("ERR syntax error")
+			return resp.Error("ERR syntax error")
 		}
 	}
 	if !s.store.Set(key, value, ttl, nx) {
-		return nullBulk // NX and the key already existed
+		return resp.NullBulk // NX and the key already existed
 	}
-	return simpleString("OK")
+	return resp.SimpleString("OK")
 }
 
 // GET key -> the value, or (nil) if the key is missing.
@@ -117,9 +119,9 @@ func cmdGet(s *Server, args []string) []byte {
 	}
 	v, ok := s.store.Get(args[0])
 	if !ok {
-		return nullBulk
+		return resp.NullBulk
 	}
-	return bulkString(v)
+	return resp.BulkString(v)
 }
 
 // DEL key [key ...] -> how many keys were removed.
@@ -127,7 +129,7 @@ func cmdDel(s *Server, args []string) []byte {
 	if len(args) == 0 {
 		return wrongArgs("del")
 	}
-	return integer(s.store.Delete(args...))
+	return resp.Integer(s.store.Delete(args...))
 }
 
 // EXISTS key [key ...] -> how many of the keys exist.
@@ -135,7 +137,7 @@ func cmdExists(s *Server, args []string) []byte {
 	if len(args) == 0 {
 		return wrongArgs("exists")
 	}
-	return integer(s.store.Exists(args...))
+	return resp.Integer(s.store.Exists(args...))
 }
 
 // TTL key -> seconds left. -1 = no expiry, -2 = no such key.
@@ -154,7 +156,7 @@ func ttlReply(s *Server, args []string, name string, unit time.Duration) []byte 
 	}
 	left, code := s.store.TTL(args[0])
 	if code != 0 {
-		return integer(code)
+		return resp.Integer(code)
 	}
-	return integer(int((left + unit/2) / unit)) // round to nearest, like Redis
+	return resp.Integer(int((left + unit/2) / unit)) // round to nearest, like Redis
 }

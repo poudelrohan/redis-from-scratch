@@ -1,6 +1,6 @@
-// store.go is the database itself: a map from key to value, shared by
+// Package store is the database itself: a map from key to value, shared by
 // every client goroutine and protected by a lock. Keys can expire.
-package main
+package store
 
 import (
 	"sync"
@@ -48,7 +48,7 @@ type Store struct {
 	now func() time.Time
 }
 
-func NewStore() *Store {
+func New() *Store {
 	return &Store{data: make(map[string]entry), now: time.Now}
 }
 

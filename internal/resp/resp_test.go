@@ -1,4 +1,4 @@
-package main
+package resp
 
 import (
 	"errors"
@@ -32,7 +32,7 @@ func TestReadCommand(t *testing.T) {
 				iotest.OneByteReader(strings.NewReader(tt.in)),
 			}
 			for _, r := range readers {
-				got, err := NewRESPReader(r).ReadCommand()
+				got, err := NewReader(r).ReadCommand()
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
@@ -47,7 +47,7 @@ func TestReadCommand(t *testing.T) {
 // Clients may "pipeline": send several commands without waiting for replies.
 // They land in our buffer together and must come out one at a time.
 func TestReadCommandPipelined(t *testing.T) {
-	r := NewRESPReader(strings.NewReader("*1\r\n$4\r\nPING\r\n*2\r\n$3\r\nGET\r\n$1\r\nk\r\n"))
+	r := NewReader(strings.NewReader("*1\r\n$4\r\nPING\r\n*2\r\n$3\r\nGET\r\n$1\r\nk\r\n"))
 	for _, want := range [][]string{{"PING"}, {"GET", "k"}} {
 		got, err := r.ReadCommand()
 		if err != nil || !slices.Equal(got, want) {
@@ -70,7 +70,7 @@ func TestReadCommandProtocolErrors(t *testing.T) {
 	}
 	for name, in := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := NewRESPReader(strings.NewReader(in)).ReadCommand()
+			_, err := NewReader(strings.NewReader(in)).ReadCommand()
 			if _, ok := errors.AsType[ProtocolError](err); !ok {
 				t.Fatalf("got %v, want a ProtocolError", err)
 			}
@@ -82,7 +82,7 @@ func TestReadCommandProtocolErrors(t *testing.T) {
 // input: we should get an EOF error, not a ProtocolError.
 func TestReadCommandTruncated(t *testing.T) {
 	for _, in := range []string{"*2\r\n$3\r\nGET\r\n", "*1\r\n$3\r\nfo"} {
-		_, err := NewRESPReader(strings.NewReader(in)).ReadCommand()
+		_, err := NewReader(strings.NewReader(in)).ReadCommand()
 		if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Errorf("%q: got %v, want EOF", in, err)
 		}
@@ -93,13 +93,13 @@ func TestEncoders(t *testing.T) {
 	tests := []struct {
 		got, want string
 	}{
-		{string(simpleString("OK")), "+OK\r\n"},
-		{string(errorReply("ERR nope")), "-ERR nope\r\n"},
-		{string(integer(-2)), ":-2\r\n"},
-		{string(bulkString("")), "$0\r\n\r\n"},
-		{string(bulkString("héllo")), "$6\r\nhéllo\r\n"}, // length is bytes, not characters
-		{string(nullBulk), "$-1\r\n"},
-		{string(bulkArray([]string{"SET", "k", "v"})), "*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$1\r\nv\r\n"},
+		{string(SimpleString("OK")), "+OK\r\n"},
+		{string(Error("ERR nope")), "-ERR nope\r\n"},
+		{string(Integer(-2)), ":-2\r\n"},
+		{string(BulkString("")), "$0\r\n\r\n"},
+		{string(BulkString("héllo")), "$6\r\nhéllo\r\n"}, // length is bytes, not characters
+		{string(NullBulk), "$-1\r\n"},
+		{string(BulkArray([]string{"SET", "k", "v"})), "*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$1\r\nv\r\n"},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {
@@ -112,7 +112,7 @@ func TestEncoders(t *testing.T) {
 // Replication depends on this: the master encodes, the replica parses.
 func TestBulkArrayRoundTrip(t *testing.T) {
 	cmd := []string{"SET", "key with spaces", "line1\r\nline2", ""}
-	got, err := NewRESPReader(strings.NewReader(string(bulkArray(cmd)))).ReadCommand()
+	got, err := NewReader(strings.NewReader(string(BulkArray(cmd)))).ReadCommand()
 	if err != nil || !slices.Equal(got, cmd) {
 		t.Fatalf("got %q, %v; want %q", got, err, cmd)
 	}
