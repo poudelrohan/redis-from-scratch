@@ -9,11 +9,12 @@ import (
 )
 
 type Server struct {
-	addr string
+	addr  string
+	store *Store // one store shared by every client goroutine
 }
 
 func NewServer(addr string) *Server {
-	return &Server{addr: addr}
+	return &Server{addr: addr, store: NewStore()}
 }
 
 // ListenAndServe opens the port and accepts clients forever.

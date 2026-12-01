@@ -16,6 +16,10 @@ var commands = map[string]handler{
 	"PING":    cmdPing,
 	"ECHO":    cmdEcho,
 	"COMMAND": cmdCommand,
+	"SET":     cmdSet,
+	"GET":     cmdGet,
+	"DEL":     cmdDel,
+	"EXISTS":  cmdExists,
 }
 
 // execute runs one parsed command, e.g. ["SET", "foo", "bar"].
@@ -57,4 +61,54 @@ func cmdEcho(s *Server, args []string) []byte {
 // help text. We have none, so we answer with an empty array.
 func cmdCommand(s *Server, args []string) []byte {
 	return []byte("*0\r\n")
+}
+
+// SET key value [NX]
+// NX = only set if the key does not exist yet (used for simple locks).
+func cmdSet(s *Server, args []string) []byte {
+	if len(args) < 2 {
+		return wrongArgs("set")
+	}
+	key, value := args[0], args[1]
+	nx := false
+	for _, opt := range args[2:] {
+		switch strings.ToUpper(opt) {
+		case "NX":
+			nx = true
+		default:
+			return errorReply("ERR syntax error")
+		}
+	}
+	if !s.store.Set(key, value, nx) {
+		return nullBulk // NX and the key already existed
+	}
+	return simpleString("OK")
+}
+
+// GET key -> the value, or (nil) if the key is missing.
+func cmdGet(s *Server, args []string) []byte {
+	if len(args) != 1 {
+		return wrongArgs("get")
+	}
+	v, ok := s.store.Get(args[0])
+	if !ok {
+		return nullBulk
+	}
+	return bulkString(v)
+}
+
+// DEL key [key ...] -> how many keys were removed.
+func cmdDel(s *Server, args []string) []byte {
+	if len(args) == 0 {
+		return wrongArgs("del")
+	}
+	return integer(s.store.Delete(args...))
+}
+
+// EXISTS key [key ...] -> how many of the keys exist.
+func cmdExists(s *Server, args []string) []byte {
+	if len(args) == 0 {
+		return wrongArgs("exists")
+	}
+	return integer(s.store.Exists(args...))
 }
