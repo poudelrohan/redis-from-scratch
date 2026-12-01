@@ -19,20 +19,28 @@ func NewServer(addr string) *Server {
 	return &Server{addr: addr, store: NewStore(), done: make(chan struct{})}
 }
 
-// ListenAndServe opens the port and accepts clients forever.
+// ListenAndServe opens the port and accepts clients until the listener closes.
 func (s *Server) ListenAndServe() error {
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
 		return err
 	}
-	log.Printf("listening on %s", s.addr)
+	log.Printf("listening on %s", ln.Addr())
+	return s.Serve(ln)
+}
 
+// Serve accepts clients on an already-open listener. It's split out from
+// ListenAndServe so tests can listen on a random free port (":0").
+func (s *Server) Serve(ln net.Listener) error {
 	// Active expiry: sweep out expired keys 10 times a second.
 	s.store.StartSweeper(100*time.Millisecond, s.done)
 
 	for {
 		conn, err := ln.Accept() // blocks until a client connects
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil // listener was closed: normal shutdown
+			}
 			log.Printf("accept: %v", err)
 			continue
 		}
@@ -41,6 +49,12 @@ func (s *Server) ListenAndServe() error {
 		// Goroutines start with a ~2 KB stack, so thousands of them are cheap.
 		go s.handleConn(conn)
 	}
+}
+
+// Close stops the server's background goroutines. The caller closes the
+// listener, which makes Serve return.
+func (s *Server) Close() {
+	close(s.done)
 }
 
 // handleConn serves one client until it disconnects.

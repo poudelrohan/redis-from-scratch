@@ -4,13 +4,13 @@ A Redis-compatible server I am building in Go to learn TCP networking, the RESP 
 
 ## Progress
 
-- [ ] Bind to a port
-- [ ] Respond to PING
-- [ ] Respond to multiple PINGs
-- [ ] Handle concurrent clients
-- [ ] ECHO
-- [ ] SET and GET
-- [ ] Key expiry
+- [x] Bind to a port
+- [x] Respond to PING
+- [x] Respond to multiple PINGs
+- [x] Handle concurrent clients
+- [x] ECHO
+- [x] SET and GET
+- [x] Key expiry
 - [ ] Replication
 
 ## Run
