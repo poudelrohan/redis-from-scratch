@@ -16,14 +16,23 @@ import (
 	"github.com/poudelrohan/redis-from-scratch/internal/resp"
 )
 
-// startServer runs a server on a free port and returns its address.
+// startServer runs a master on a free port and returns its address.
 func startServer(t *testing.T) string {
+	return startServerWith(t, Config{})
+}
+
+// startServerWith runs a server with cfg on a free port (cfg.Addr is ignored).
+func startServerWith(t *testing.T, cfg Config) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0") // port 0 = "pick any free port"
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := New(ln.Addr().String())
+	cfg.Addr = ln.Addr().String()
+	srv, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	go srv.Serve(ln)
 	t.Cleanup(func() {
 		ln.Close()

@@ -14,14 +14,30 @@ import (
 	"github.com/poudelrohan/redis-from-scratch/internal/store"
 )
 
+// Config is everything you can set from the command line.
+type Config struct {
+	Addr      string // where to listen, e.g. ":6379"
+	ReplicaOf string // "host port" of a master to copy; empty means "be a master"
+}
+
 type Server struct {
 	addr  string
 	store *store.Store  // one store shared by every client goroutine
 	done  chan struct{} // closed on shutdown to stop background goroutines
+	repl  *replication  // replication state; see replication.go
 }
 
-func New(addr string) *Server {
-	return &Server{addr: addr, store: store.New(), done: make(chan struct{})}
+func New(cfg Config) (*Server, error) {
+	repl, err := newReplication(cfg.ReplicaOf)
+	if err != nil {
+		return nil, err
+	}
+	return &Server{
+		addr:  cfg.Addr,
+		store: store.New(),
+		done:  make(chan struct{}),
+		repl:  repl,
+	}, nil
 }
 
 // ListenAndServe opens the port and accepts clients until the listener closes.

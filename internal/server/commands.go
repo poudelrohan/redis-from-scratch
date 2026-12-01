@@ -27,6 +27,7 @@ var commands = map[string]handler{
 	"EXISTS":  cmdExists,
 	"TTL":     cmdTTL,
 	"PTTL":    cmdPTTL,
+	"INFO":    cmdInfo,
 }
 
 // execute runs one parsed command, e.g. ["SET", "foo", "bar"].
@@ -159,4 +160,10 @@ func ttlReply(s *Server, args []string, name string, unit time.Duration) []byte 
 		return resp.Integer(code)
 	}
 	return resp.Integer(int((left + unit/2) / unit)) // round to nearest, like Redis
+}
+
+// INFO [section] -> server details as "field:value" lines. We only have the
+// replication section, so that's what we return whatever section is asked for.
+func cmdInfo(s *Server, args []string) []byte {
+	return resp.BulkString(s.repl.info())
 }
