@@ -117,3 +117,18 @@ func TestBulkArrayRoundTrip(t *testing.T) {
 		t.Fatalf("got %q, %v; want %q", got, err, cmd)
 	}
 }
+
+func TestHandshakeReaders(t *testing.T) {
+	r := NewReader(strings.NewReader("+FULLRESYNC abc 0\r\n" + string(RDB([]byte("REDIS\r\n\x00"))) + "-ERR no\r\n"))
+	if s, err := r.ReadSimpleString(); err != nil || s != "FULLRESYNC abc 0" {
+		t.Fatalf("simple string: got %q, %v", s, err)
+	}
+	// The RDB bytes may contain \r\n and zero bytes; the length prefix is
+	// what tells us where it ends.
+	if b, err := r.ReadRDB(); err != nil || string(b) != "REDIS\r\n\x00" {
+		t.Fatalf("rdb: got %q, %v", b, err)
+	}
+	if _, err := r.ReadSimpleString(); err == nil || err.Error() != "ERR no" {
+		t.Fatalf("error reply: got %v", err)
+	}
+}

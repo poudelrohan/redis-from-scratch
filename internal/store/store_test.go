@@ -158,3 +158,30 @@ func TestSetNXHasExactlyOneWinner(t *testing.T) {
 		t.Fatalf("%d goroutines acquired the lock, want exactly 1", n)
 	}
 }
+
+func TestSnapshotAndFlush(t *testing.T) {
+	s, clock := newTestStore()
+	s.Set("plain", "1", 0, false)
+	s.Set("ttl", "2", 10*time.Second, false)
+	s.Set("dead", "3", time.Second, false)
+	*clock = clock.Add(4 * time.Second)
+
+	got := map[string]Item{}
+	for _, it := range s.Snapshot() {
+		got[it.Key] = it
+	}
+	if len(got) != 2 {
+		t.Fatalf("snapshot has %d keys, want 2 (expired key must be left out)", len(got))
+	}
+	if it := got["plain"]; it.Value != "1" || it.TTL != 0 {
+		t.Errorf("plain: got %+v", it)
+	}
+	if it := got["ttl"]; it.Value != "2" || it.TTL != 6*time.Second {
+		t.Errorf("ttl: got %+v, want 6s left", it)
+	}
+
+	s.Flush()
+	if n := s.Exists("plain", "ttl"); n != 0 {
+		t.Fatalf("%d keys survived Flush", n)
+	}
+}

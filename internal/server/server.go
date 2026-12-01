@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/poudelrohan/redis-from-scratch/internal/resp"
@@ -56,6 +57,12 @@ func (s *Server) Serve(ln net.Listener) error {
 	// Active expiry: sweep out expired keys 10 times a second.
 	s.store.StartSweeper(100*time.Millisecond, s.done)
 
+	// A replica connects out to its master in the background while it
+	// serves its own clients (reads only) here.
+	if s.repl.isReplica() {
+		go s.followMaster(ln.Addr().(*net.TCPAddr).Port)
+	}
+
 	for {
 		conn, err := ln.Accept() // blocks until a client connects
 		if err != nil {
@@ -76,6 +83,7 @@ func (s *Server) Serve(ln net.Listener) error {
 // listener, which makes Serve return.
 func (s *Server) Close() {
 	close(s.done)
+	s.repl.closeMasterLink()
 }
 
 // handleConn serves one client until it disconnects.
@@ -96,6 +104,12 @@ func (s *Server) handleConn(conn net.Conn) {
 		}
 		if len(args) == 0 {
 			continue
+		}
+		// PSYNC means "this client is a replica". The connection stops being
+		// request/reply and becomes a one-way stream of writes to it.
+		if strings.EqualFold(args[0], "PSYNC") {
+			s.serveReplica(conn, reader)
+			return
 		}
 		conn.Write(s.execute(args))
 	}

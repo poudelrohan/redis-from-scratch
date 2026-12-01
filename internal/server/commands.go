@@ -13,32 +13,39 @@ import (
 	"github.com/poudelrohan/redis-from-scratch/internal/resp"
 )
 
-type handler func(s *Server, args []string) []byte
+type command struct {
+	run   func(s *Server, args []string) []byte
+	write bool // changes data, so a master must forward it to replicas
+}
 
 // A lookup table instead of a long switch: adding a command is one line here
 // plus one function below.
-var commands = map[string]handler{
-	"PING":    cmdPing,
-	"ECHO":    cmdEcho,
-	"COMMAND": cmdCommand,
-	"SET":     cmdSet,
-	"GET":     cmdGet,
-	"DEL":     cmdDel,
-	"EXISTS":  cmdExists,
-	"TTL":     cmdTTL,
-	"PTTL":    cmdPTTL,
-	"INFO":    cmdInfo,
+var commands = map[string]command{
+	"PING":     {run: cmdPing},
+	"ECHO":     {run: cmdEcho},
+	"COMMAND":  {run: cmdCommand},
+	"SET":      {run: cmdSet, write: true},
+	"GET":      {run: cmdGet},
+	"DEL":      {run: cmdDel, write: true},
+	"EXISTS":   {run: cmdExists},
+	"TTL":      {run: cmdTTL},
+	"PTTL":     {run: cmdPTTL},
+	"INFO":     {run: cmdInfo},
+	"REPLCONF": {run: cmdReplconf},
 }
 
-// execute runs one parsed command, e.g. ["SET", "foo", "bar"].
+// execute runs one parsed command from a client, e.g. ["SET", "foo", "bar"].
 func (s *Server) execute(args []string) []byte {
 	// Redis command names are case-insensitive: "set", "SET", "Set" all work.
 	name := strings.ToUpper(args[0])
-	h, ok := commands[name]
+	cmd, ok := commands[name]
 	if !ok {
 		return resp.Error(fmt.Sprintf("ERR unknown command '%s'", args[0]))
 	}
-	return h(s, args[1:])
+	if cmd.write {
+		return s.executeWrite(cmd, args) // replication.go
+	}
+	return cmd.run(s, args[1:])
 }
 
 func wrongArgs(cmd string) []byte {
@@ -166,4 +173,10 @@ func ttlReply(s *Server, args []string, name string, unit time.Duration) []byte 
 // replication section, so that's what we return whatever section is asked for.
 func cmdInfo(s *Server, args []string) []byte {
 	return resp.BulkString(s.repl.info())
+}
+
+// REPLCONF ... -> OK. Part of a replica's handshake (listening-port, capa);
+// we accept the settings and don't need to remember them.
+func cmdReplconf(s *Server, args []string) []byte {
+	return resp.SimpleString("OK")
 }

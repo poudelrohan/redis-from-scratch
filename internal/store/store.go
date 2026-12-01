@@ -153,6 +153,40 @@ func (s *Store) TTL(key string) (time.Duration, int) {
 	return e.expiresAt.Sub(now), 0
 }
 
+// Item is one key in a Snapshot. TTL is the time left, or 0 if the key
+// never expires.
+type Item struct {
+	Key, Value string
+	TTL        time.Duration
+}
+
+// Snapshot returns every live key. A master sends this to a new replica.
+func (s *Store) Snapshot() []Item {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	now := s.now()
+	items := make([]Item, 0, len(s.data))
+	for k, e := range s.data {
+		if e.expired(now) {
+			continue
+		}
+		it := Item{Key: k, Value: e.value}
+		if !e.expiresAt.IsZero() {
+			it.TTL = e.expiresAt.Sub(now)
+		}
+		items = append(items, it)
+	}
+	return items
+}
+
+// Flush deletes every key. A replica does this before loading a full resync,
+// so it ends up with exactly the master's data and nothing left over.
+func (s *Store) Flush() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data = make(map[string]entry)
+}
+
 // DeleteExpired is the "active" half of expiry: remove every expired key.
 // It returns how many it removed.
 //

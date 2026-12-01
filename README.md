@@ -11,7 +11,7 @@ A Redis-compatible server I am building in Go to learn TCP networking, the RESP 
 - [x] ECHO
 - [x] SET and GET
 - [x] Key expiry
-- [ ] Replication
+- [x] Replication
 
 ## Run
 

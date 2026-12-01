@@ -21,6 +21,7 @@ package resp
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -81,6 +82,44 @@ func (r *Reader) ReadCommand() ([]string, error) {
 		args = append(args, s)
 	}
 	return args, nil
+}
+
+// ReadSimpleString reads a "+text" reply and returns "text". A "-error"
+// reply comes back as a Go error. A replica uses this during its handshake.
+func (r *Reader) ReadSimpleString() (string, error) {
+	line, err := r.readLine()
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case strings.HasPrefix(line, "+"):
+		return line[1:], nil
+	case strings.HasPrefix(line, "-"):
+		return "", errors.New(line[1:])
+	}
+	return "", ProtocolError("expected '+'")
+}
+
+// ReadRDB reads the snapshot file a master sends after FULLRESYNC. It is
+// framed like a bulk string ("$<len>\r\n<bytes>") but, unlike one, has no
+// \r\n after the bytes.
+func (r *Reader) ReadRDB() ([]byte, error) {
+	line, err := r.readLine()
+	if err != nil {
+		return nil, err
+	}
+	if line == "" || line[0] != '$' {
+		return nil, ProtocolError("expected '$' before RDB")
+	}
+	n, err := strconv.Atoi(line[1:])
+	if err != nil || n < 0 || n > maxBulkLen {
+		return nil, ProtocolError("invalid RDB length")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(r.br, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
 }
 
 // readBulkString reads "$<len>\r\n<len bytes>\r\n" and returns the bytes.
@@ -155,4 +194,9 @@ func BulkArray(items []string) []byte {
 		b.WriteString("$" + strconv.Itoa(len(s)) + "\r\n" + s + "\r\n")
 	}
 	return []byte(b.String())
+}
+
+// RDB frames a snapshot file for sending after FULLRESYNC (see ReadRDB).
+func RDB(file []byte) []byte {
+	return append([]byte("$"+strconv.Itoa(len(file))+"\r\n"), file...)
 }
